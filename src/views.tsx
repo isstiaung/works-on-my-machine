@@ -21,7 +21,28 @@ export function transitionCss(apps: App[]): string {
     .join("");
 }
 
-export function Layout(props: { title: string; nonce: string; css?: string; children: Child }) {
+/**
+ * Styles for a page shown to someone who has not signed in. The stylesheet
+ * and font sit behind the same sign-in, so that page carries its own.
+ */
+const STANDALONE_CSS = `
+:root{color-scheme:light dark;--page:#f1f2f6;--ink:#15172b;--muted:#5b5e78}
+@media (prefers-color-scheme:dark){:root{--page:#0f1120;--ink:#ecedf6;--muted:#a3a6bf}}
+*{box-sizing:border-box}
+body{margin:0;padding:0 clamp(1.25rem,4vw,3rem) 4rem;background:var(--page);color:var(--ink);font-family:ui-rounded,system-ui,sans-serif;font-size:1.0625rem;line-height:1.5;-webkit-font-smoothing:antialiased}
+.message{max-width:36rem;margin-inline:auto;padding-block:clamp(2rem,8vw,5rem)}
+.message h1{margin:0;font-size:clamp(2.125rem,7vw,3.5rem);font-weight:750;letter-spacing:-0.04em;line-height:1}
+.message p{margin:1rem 0 1.5rem;color:var(--muted);font-size:1.125rem}
+`;
+
+export function Layout(props: {
+  title: string;
+  nonce: string;
+  css?: string;
+  /** Carry the styles in the page itself; see STANDALONE_CSS. */
+  standalone?: boolean;
+  children: Child;
+}) {
   return (
     <html lang="en">
       <head>
@@ -36,10 +57,16 @@ export function Layout(props: { title: string; nonce: string; css?: string; chil
         <meta name="apple-mobile-web-app-title" content={config.shortName} />
         <meta name="mobile-web-app-capable" content="yes" />
         <link rel="manifest" href="/pwa/manifest.webmanifest" />
-        <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
         <link rel="apple-touch-icon" href="/pwa/apple-touch-icon.png" />
-        <link rel="preload" href="/fonts/bricolage-grotesque.woff2" as="font" type="font/woff2" crossorigin="" />
-        <link rel="stylesheet" href="/styles.css" />
+        {props.standalone ? (
+          <style nonce={props.nonce} dangerouslySetInnerHTML={{ __html: STANDALONE_CSS }} />
+        ) : (
+          <>
+            <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+            <link rel="preload" href="/fonts/bricolage-grotesque.woff2" as="font" type="font/woff2" crossorigin="" />
+            <link rel="stylesheet" href="/styles.css" />
+          </>
+        )}
         {props.css ? <style nonce={props.nonce} dangerouslySetInnerHTML={{ __html: props.css }} /> : null}
       </head>
       <body>{props.children}</body>
@@ -287,12 +314,16 @@ export function MessagePage(props: {
   body: string;
   /** Offer the refresh button, for problems a new sync can fix. */
   canRefresh?: boolean;
+  /** For a visitor who has not signed in: no links, and styles carried in the page. */
+  standalone?: boolean;
 }) {
   return (
-    <Layout title={`${props.heading} – ${config.title}`} nonce={props.nonce}>
-      <nav class="back">
-        <a href="/">All apps</a>
-      </nav>
+    <Layout title={`${props.heading} – ${config.title}`} nonce={props.nonce} standalone={props.standalone}>
+      {props.standalone ? null : (
+        <nav class="back">
+          <a href="/">All apps</a>
+        </nav>
+      )}
       <main class="message">
         <h1>{props.heading}</h1>
         <p>{props.body}</p>

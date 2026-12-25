@@ -23,7 +23,7 @@ export async function verifyAccess(request: Request, env: Env): Promise<AccessRe
   if (!env.ACCESS_TEAM_DOMAIN || !env.ACCESS_AUD) {
     return {
       ok: false,
-      reason: "Cloudflare Access is not configured. Set ACCESS_TEAM_DOMAIN and ACCESS_AUD in wrangler.jsonc.",
+      reason: "Cloudflare Access is not configured. Set the ACCESS_TEAM_DOMAIN and ACCESS_AUD secrets.",
     };
   }
 

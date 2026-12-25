@@ -256,7 +256,13 @@ app.post("/settings", async (c) => {
 app.notFound(async (c) => {
   if (c.req.method === "GET" || c.req.method === "HEAD") {
     const asset = await c.env.ASSETS.fetch(c.req.raw);
-    if (asset.status !== 404) return asset;
+    if (asset.status !== 404) {
+      // The install icons under /pwa/ are the only files a crawler can
+      // reach, and they belong to a private page like everything else.
+      const file = new Response(asset.body, asset);
+      file.headers.set("X-Robots-Tag", "noindex, nofollow");
+      return file;
+    }
     await asset.body?.cancel();
   }
   return page(

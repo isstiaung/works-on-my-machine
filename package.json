@@ -4,6 +4,10 @@
   "private": true,
   "license": "MIT",
   "author": "Sainath (@isstiaung)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/isstiaung/works-on-my-machine.git"
+  },
   "type": "module",
   "engines": {
     "node": ">=22"

@@ -1,7 +1,7 @@
 import { config } from "../store.config";
 import { humanize, readmeExcerpt, versionFromTag, webAddress } from "./format";
 import { GitHub, GitHubError, type RepoNode, type TreeEntry } from "./github";
-import { detectPlatform, isAuxiliary, PLATFORM_ORDER, type Platform } from "./platforms";
+import { detectPlatform, isAuxiliary, PLATFORM_LABEL, PLATFORM_ORDER, type Platform } from "./platforms";
 import { chosenWebsite, loadSettings, settingFor, type Settings } from "./settings";
 
 export interface Asset {
@@ -355,6 +355,17 @@ export function latestBuilds(app: App): LatestBuild[] {
     else other.assets = real;
   }
   return PLATFORM_ORDER.flatMap((platform) => builds.get(platform) ?? []);
+}
+
+/** What a project is listed for, in words: its builds' platforms, then its website. */
+export function listedFor(app: App): string[] {
+  const builds = latestBuilds(app).map((build) => PLATFORM_LABEL[build.platform]);
+  return app.homepageUrl ? [...builds, "Website"] : builds;
+}
+
+/** True when any of the project's newest builds is an extension. */
+export function hasExtension(app: App): boolean {
+  return latestBuilds(app).some((build) => build.platform === "extension" || build.platform === "vscode");
 }
 
 /** True when the repo has a directory named like an extension holding a manifest. */

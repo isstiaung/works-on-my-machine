@@ -2,8 +2,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   compareListing,
   describeFailure,
+  hasExtension,
   isHidden,
   latestBuilds,
+  listedFor,
   listedForWebsite,
   looksLikeExtensionRepo,
   pickIcon,
@@ -367,6 +369,17 @@ describe("latestBuilds", () => {
       ]),
     );
     expect(builds[0]?.release.tag).toBe("v1.0.0");
+  });
+
+  it("says what a project is listed for", () => {
+    const extension = { ...appWith([release("v1", "2026-12-01", [["tab-tally.zip", "extension"]])]), homepageUrl: null };
+    const both = { ...appWith([release("v1", "2026-12-01", [["a.apk", "android"], ["a.dmg", "macos"]])]), homepageUrl: "https://a.example/" };
+    const site = { ...appWith([]), homepageUrl: "https://b.example/" };
+    expect(listedFor(extension)).toEqual(["Browser extension"]);
+    expect(listedFor(both)).toEqual(["Mac", "Android", "Website"]);
+    expect(listedFor(site)).toEqual(["Website"]);
+    expect(hasExtension(extension)).toBe(true);
+    expect(hasExtension(both)).toBe(false);
   });
 
   it("drops checksum files that sit next to an installer", () => {

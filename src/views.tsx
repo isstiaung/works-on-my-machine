@@ -3,7 +3,9 @@ import { config } from "../store.config";
 import {
   findApp,
   hasBuilds,
+  hasExtension,
   latestBuilds,
+  listedFor,
   type App,
   type Asset,
   type Catalog,
@@ -183,7 +185,7 @@ export function HomePage(props: {
         ) : null}
         {apps.length > 0 ? (
           <section class="shelf" aria-labelledby={sectioned ? "apps" : undefined}>
-            {sectioned ? <h2 id="apps">Apps</h2> : null}
+            {sectioned ? <h2 id="apps">{apps.some(hasExtension) ? "Apps and extensions" : "Apps"}</h2> : null}
             <ul class="grid">
               {apps.map((app) => (
                 <AppCard app={app} device={device} heading={heading} />
@@ -449,7 +451,7 @@ function listingStatus(catalog: Catalog, repo: RepoSummary, hiddenByOwner: boole
   if (hiddenByOwner) return "Hidden";
   const app = findApp(catalog, repo.name);
   if (!app) return "Not listed: no builds and no website";
-  return hasBuilds(app) ? "Listed as an app" : "Listed as a website";
+  return `Listed: ${listedFor(app).join(", ")}`;
 }
 
 function SettingRow(props: {

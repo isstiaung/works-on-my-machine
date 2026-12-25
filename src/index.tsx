@@ -3,10 +3,11 @@ import { html } from "hono/html";
 import type { Child } from "hono/jsx";
 import { config } from "../store.config";
 import { verifyAccess } from "./access";
-import { findApp, findAsset, loadCatalog, syncCatalog, type Catalog } from "./catalog";
+import { findApp, findAsset, loadCatalog, loadFailure, syncCatalog, type Catalog } from "./catalog";
 import { GitHub, GitHubError } from "./github";
 import { detectDevice } from "./platforms";
-import { AppPage, HomePage, MessagePage } from "./views";
+import { loadSettings, saveSettings, settingsFromForm } from "./settings";
+import { AppPage, HomePage, MessagePage, SettingsPage } from "./views";
 
 type Variables = { nonce: string };
 /** The only paths served without a Cloudflare Access sign-in. */
@@ -103,8 +104,12 @@ app.get("/pwa/manifest.webmanifest", (c) => {
 
 app.get("/", async (c) => {
   const catalog = await getCatalog(c.env);
+  const failure = await loadFailure(c.env, catalog);
   const device = detectDevice(c.req.header("User-Agent"));
-  return page(c.get("nonce"), <HomePage catalog={catalog} device={device} nonce={c.get("nonce")} />);
+  return page(
+    c.get("nonce"),
+    <HomePage catalog={catalog} device={device} nonce={c.get("nonce")} failure={failure} />,
+  );
 });
 
 app.get("/apps/:repo", async (c) => {
@@ -181,19 +186,71 @@ app.get("/icons/:repo", async (c) => {
   return new Response(stored.body, { headers });
 });
 
+/**
+ * True for a form posted from the store's own pages. Browsers say where a
+ * request came from in Sec-Fetch-Site; Origin is the fallback for the few
+ * that don't send it.
+ */
+function fromThisSite(request: Request): boolean {
+  const site = request.headers.get("Sec-Fetch-Site");
+  if (site) return site === "same-origin";
+  const origin = request.headers.get("Origin");
+  return !origin || origin === new URL(request.url).origin;
+}
+
 app.post("/refresh", async (c) => {
-  // Refuse cross-site form posts. Browsers say where a request came from in
-  // Sec-Fetch-Site; Origin is the fallback for the few that don't send it.
-  const site = c.req.header("Sec-Fetch-Site");
-  const origin = c.req.header("Origin");
-  const sameSite = site
-    ? site === "same-origin"
-    : !origin || origin === new URL(c.req.url).origin;
-  if (!sameSite) {
+  if (!fromThisSite(c.req.raw)) {
     return c.text("Cross-site request refused.", 403);
   }
   await syncCatalog(c.env);
   return c.redirect("/", 303);
+});
+
+app.get("/settings", async (c) => {
+  const catalog = await getCatalog(c.env);
+  const settings = await loadSettings(c.env);
+  const saved = c.req.query("saved");
+  return page(
+    c.get("nonce"),
+    <SettingsPage
+      catalog={catalog}
+      settings={settings}
+      nonce={c.get("nonce")}
+      saved={saved === "yes" || saved === "later" ? saved : null}
+    />,
+  );
+});
+
+app.post("/settings", async (c) => {
+  if (!fromThisSite(c.req.raw)) {
+    return c.text("Cross-site request refused.", 403);
+  }
+  const catalog = await getCatalog(c.env);
+  const form = await c.req.formData();
+  const read = (name: string) => {
+    const value = form.get(name);
+    return typeof value === "string" ? value : null;
+  };
+  const { settings, invalid } = settingsFromForm(
+    read,
+    catalog.repos.map((repo) => repo.name),
+  );
+  if (invalid.length > 0) {
+    return page(
+      c.get("nonce"),
+      <SettingsPage catalog={catalog} settings={settings} nonce={c.get("nonce")} invalid={invalid} />,
+      400,
+    );
+  }
+  await saveSettings(c.env, settings);
+  // The choices are saved either way; a failed read of GitHub only delays them.
+  let saved = "yes";
+  try {
+    await syncCatalog(c.env, settings);
+  } catch {
+    saved = "later";
+  }
+  return c.redirect(`/settings?saved=${saved}`, 303);
 });
 
 app.notFound(async (c) => {
@@ -207,7 +264,7 @@ app.notFound(async (c) => {
     <MessagePage
       nonce={c.get("nonce")}
       heading="Nothing here"
-      body="This page doesn't exist, or the app no longer has a release with files."
+      body="This page doesn't exist, or the project is no longer listed."
     />,
     404,
   );

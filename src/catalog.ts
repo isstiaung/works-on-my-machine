@@ -1,7 +1,8 @@
 import { config } from "../store.config";
-import { humanize, readmeExcerpt, versionFromTag } from "./format";
-import { GitHub, type RepoNode, type TreeEntry } from "./github";
+import { humanize, readmeExcerpt, versionFromTag, webAddress } from "./format";
+import { GitHub, GitHubError, type RepoNode, type TreeEntry } from "./github";
 import { detectPlatform, isAuxiliary, PLATFORM_ORDER, type Platform } from "./platforms";
+import { chosenWebsite, loadSettings, settingFor, type Settings } from "./settings";
 
 export interface Asset {
   /** GitHub node id; used to ask for a fresh download URL. */
@@ -30,40 +31,107 @@ export interface App {
   isPrivate: boolean;
   isArchived: boolean;
   repoUrl: string;
+  /** The website to open: the owner's choice on the Settings page, else GitHub's link. */
   homepageUrl: string | null;
+  /** The last push to the repo. Orders the projects that have no releases. */
+  pushedAt: string | null;
   /** Commit the icon and README were read from; null until a scan succeeds. */
   scannedOid: string | null;
   icon: { path: string; sha: string } | null;
   isExtensionRepo: boolean;
   readmeExcerpt: string | null;
-  /** Newest first. Only releases that have files. */
+  /** Newest first. Only releases that have files. Empty when the project is listed for its website. */
   releases: Release[];
 }
 
+/** One line per repo the owner has, listed or not, for the Settings page. */
+export interface RepoSummary {
+  name: string;
+  isPrivate: boolean;
+  /** GitHub's website link, when it is a web address. */
+  website: string | null;
+  /** Hidden by the topic or by store.config.ts, which the Settings page can't undo. */
+  hiddenBySetup: boolean;
+}
+
 export interface Catalog {
-  /** Raised whenever the icon rules change, so every repo is looked at again. */
-  version: 2;
+  /** Raised whenever this shape or the icon rules change, so every repo is looked at again. */
+  version: 3;
   owner: string;
   syncedAt: string;
   apps: App[];
+  repos: RepoSummary[];
+}
+
+/** What went wrong the last time a check of GitHub failed. */
+export interface SyncFailure {
+  at: string;
+  reason: string;
+  /** GitHub refused the token, so only a new token will fix it. */
+  tokenRejected: boolean;
 }
 
 const KV_KEY = "catalog";
+const FAILURE_KEY = "sync-failure";
 /** Repo scans cost a request each; the rest wait for the next sync. */
 const MAX_SCANS_PER_SYNC = 20;
 
 export async function loadCatalog(env: Env): Promise<Catalog | null> {
   const catalog = await env.CATALOG.get<Catalog>(KV_KEY, "json");
-  return catalog?.version === 2 ? catalog : null;
+  return catalog?.version === 3 ? catalog : null;
 }
 
-/** Reads every repo's releases from GitHub and stores the result. */
-export async function syncCatalog(env: Env): Promise<Catalog> {
+/**
+ * Reads every repo from GitHub and stores the result. A failure is written
+ * down before it is thrown, so the home page can say the list is out of date.
+ * Settings that were saved a moment ago are passed in, because KV can take a
+ * while to hand back what was just written.
+ */
+export async function syncCatalog(env: Env, justSaved?: Settings): Promise<Catalog> {
+  try {
+    return await readAndStore(env, justSaved);
+  } catch (error) {
+    const failure = describeFailure(error);
+    console.error(JSON.stringify({ event: "sync_failed", error: String(error) }));
+    try {
+      await env.CATALOG.put(FAILURE_KEY, JSON.stringify(failure));
+    } catch {
+      // The failure itself is what matters; it is thrown below.
+    }
+    throw error;
+  }
+}
+
+export function describeFailure(error: unknown, now = new Date()): SyncFailure {
+  const at = now.toISOString();
+  if (error instanceof GitHubError) {
+    return { at, reason: error.message, tokenRejected: error.status === 401 };
+  }
+  return {
+    at,
+    reason: "The store hit an unexpected error. The Worker's logs have the details.",
+    tokenRejected: false,
+  };
+}
+
+/** A recorded failure counts only until a later check succeeds. */
+export function stillFailing(failure: SyncFailure | null, catalog: Pick<Catalog, "syncedAt">): boolean {
+  return failure !== null && failure.at > catalog.syncedAt;
+}
+
+/** The last failed check, unless the catalog has been read again since. */
+export async function loadFailure(env: Env, catalog: Catalog): Promise<SyncFailure | null> {
+  const failure = await env.CATALOG.get<SyncFailure>(FAILURE_KEY, "json");
+  return stillFailing(failure, catalog) ? failure : null;
+}
+
+async function readAndStore(env: Env, justSaved?: Settings): Promise<Catalog> {
   const started = Date.now();
   const github = new GitHub(env.GITHUB_TOKEN);
-  const [previous, { owner, repos }] = await Promise.all([
+  const [previous, settings, { owner, repos }] = await Promise.all([
     loadCatalog(env),
-    github.reposWithReleases(),
+    justSaved ?? loadSettings(env),
+    github.ownedRepos(),
   ]);
 
   const hidden = new Set(config.hiddenRepos.map((name) => name.toLowerCase()));
@@ -71,13 +139,20 @@ export async function syncCatalog(env: Env): Promise<Catalog> {
 
   type Pending = { app: App; repo: RepoNode; headOid: string | null };
   const pending: Pending[] = [];
+  const summaries: RepoSummary[] = [];
 
   for (const repo of repos) {
-    if (isHidden(repo, hidden, config.hideTopic)) continue;
+    const fromGitHub = webAddress(repo.homepageUrl);
+    const hiddenBySetup = isHidden(repo, hidden, config.hideTopic);
+    summaries.push({ name: repo.name, isPrivate: repo.isPrivate, website: fromGitHub, hiddenBySetup });
+    const setting = settingFor(settings, repo.name);
+    if (hiddenBySetup || setting.hidden) continue;
     const withFiles = repo.releases.nodes.filter(
       (release) => !release.isDraft && release.releaseAssets.nodes.length > 0,
     );
-    if (withFiles.length === 0) continue;
+    const website = chosenWebsite(setting, fromGitHub);
+    const typedByOwner = typeof setting.website === "string";
+    if (withFiles.length === 0 && !listedForWebsite(repo, website, typedByOwner)) continue;
 
     const before = previousByRepo.get(repo.name);
     const headOid = repo.defaultBranchRef?.target.oid ?? null;
@@ -91,7 +166,8 @@ export async function syncCatalog(env: Env): Promise<Catalog> {
         isPrivate: repo.isPrivate,
         isArchived: repo.isArchived,
         repoUrl: repo.url,
-        homepageUrl: repo.homepageUrl || null,
+        homepageUrl: website,
+        pushedAt: repo.pushedAt,
         // Carry the last scan forward; it is replaced below if the repo moved.
         scannedOid: before?.scannedOid ?? null,
         icon: before?.icon ?? null,
@@ -163,16 +239,22 @@ export async function syncCatalog(env: Env): Promise<Catalog> {
       .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
   }
 
-  const apps = pending
-    .map(({ app }) => app)
-    .sort((a, b) => b.releases[0]!.publishedAt.localeCompare(a.releases[0]!.publishedAt));
+  const apps = pending.map(({ app }) => app).sort(compareListing);
 
-  const catalog: Catalog = { version: 2, owner, syncedAt: new Date().toISOString(), apps };
+  summaries.sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+  const catalog: Catalog = {
+    version: 3,
+    owner,
+    syncedAt: new Date().toISOString(),
+    apps,
+    repos: summaries,
+  };
   await env.CATALOG.put(KV_KEY, JSON.stringify(catalog));
   console.log(
     JSON.stringify({
       event: "sync",
-      apps: apps.length,
+      apps: apps.filter(hasBuilds).length,
+      websites: apps.filter((app) => !hasBuilds(app)).length,
       scanned: toScan.length,
       ms: Date.now() - started,
     }),
@@ -193,6 +275,33 @@ export function isHidden(
 ): boolean {
   if (hiddenNames.has(repo.name.toLowerCase())) return true;
   return repo.repositoryTopics.nodes.some((node) => node.topic.name === hideTopic);
+}
+
+/**
+ * A repo without releases is listed when it has a website. A fork carries
+ * its parent's link and an archived site has usually been retired, so those
+ * two are listed only for their releases, or for an address the owner typed
+ * on the Settings page.
+ */
+export function listedForWebsite(
+  repo: Pick<RepoNode, "isFork" | "isArchived">,
+  website: string | null,
+  typedByOwner = false,
+): boolean {
+  if (website === null) return false;
+  return typedByOwner || (!repo.isFork && !repo.isArchived);
+}
+
+export const hasBuilds = (app: Pick<App, "releases">): boolean => app.releases.length > 0;
+
+/** Apps by newest release, then the website-only projects by last push. */
+export function compareListing(
+  a: Pick<App, "releases" | "pushedAt">,
+  b: Pick<App, "releases" | "pushedAt">,
+): number {
+  if (hasBuilds(a) !== hasBuilds(b)) return hasBuilds(a) ? -1 : 1;
+  const when = (app: typeof a) => app.releases[0]?.publishedAt ?? app.pushedAt ?? "";
+  return when(b).localeCompare(when(a));
 }
 
 export function findApp(catalog: Catalog, repo: string): App | undefined {

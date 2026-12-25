@@ -57,6 +57,27 @@ export function relativeTime(iso: string, now = Date.now()): string {
 }
 
 /** Stable small hash, used to give each app its own tile colour. */
+/** The address when it is an http(s) one, so it is safe to use as a link. */
+export function webAddress(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  try {
+    const url = new URL(raw.trim());
+    return url.protocol === "https:" || url.protocol === "http:" ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A web address as people say it: no scheme and no trailing slash. */
+export function displayAddress(address: string): string {
+  try {
+    const url = new URL(address);
+    return (url.host + url.pathname).replace(/\/$/, "");
+  } catch {
+    return address;
+  }
+}
+
 export function hueIndex(text: string, buckets = 12): number {
   let hash = 0;
   for (let i = 0; i < text.length; i++) {

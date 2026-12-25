@@ -91,6 +91,15 @@ describe("pickIcon", () => {
     expect(pickIcon(tree)?.path).toBe("extension/icons/icon128.png");
   });
 
+  it("finds an icon folder whose files are named by size alone", () => {
+    const tree = [
+      blob("apps/extension/public/icon/16.png"),
+      blob("apps/extension/public/icon/48.png"),
+      blob("apps/extension/public/icon/128.png"),
+    ];
+    expect(pickIcon(tree)?.path).toBe("apps/extension/public/icon/128.png");
+  });
+
   it("lets .appstore/icon.png and config overrides win", () => {
     const tree = [blob("app/icon.png"), blob(".appstore/icon.png"), blob("art/custom.png")];
     expect(pickIcon(tree)?.path).toBe(".appstore/icon.png");

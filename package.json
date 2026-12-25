@@ -5,6 +5,9 @@
   "license": "MIT",
   "author": "Sainath (@isstiaung)",
   "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "dev": "wrangler dev --var DEV_SKIP_ACCESS:true",
     "deploy": "node scripts/deploy.mjs",

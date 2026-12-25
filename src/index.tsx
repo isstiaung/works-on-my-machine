@@ -68,7 +68,7 @@ app.use(async (c, next) => {
   if (!access.ok) {
     return page(
       c.get("nonce"),
-      <MessagePage nonce={c.get("nonce")} heading="Sign-in required" body={access.reason} />,
+      <MessagePage nonce={c.get("nonce")} heading="Sign-in required" body={access.reason} standalone />,
       403,
     );
   }

@@ -41,7 +41,8 @@ export interface App {
 }
 
 export interface Catalog {
-  version: 1;
+  /** Raised whenever the icon rules change, so every repo is looked at again. */
+  version: 2;
   owner: string;
   syncedAt: string;
   apps: App[];
@@ -53,7 +54,7 @@ const MAX_SCANS_PER_SYNC = 20;
 
 export async function loadCatalog(env: Env): Promise<Catalog | null> {
   const catalog = await env.CATALOG.get<Catalog>(KV_KEY, "json");
-  return catalog?.version === 1 ? catalog : null;
+  return catalog?.version === 2 ? catalog : null;
 }
 
 /** Reads every repo's releases from GitHub and stores the result. */
@@ -166,7 +167,7 @@ export async function syncCatalog(env: Env): Promise<Catalog> {
     .map(({ app }) => app)
     .sort((a, b) => b.releases[0]!.publishedAt.localeCompare(a.releases[0]!.publishedAt));
 
-  const catalog: Catalog = { version: 1, owner, syncedAt: new Date().toISOString(), apps };
+  const catalog: Catalog = { version: 2, owner, syncedAt: new Date().toISOString(), apps };
   await env.CATALOG.put(KV_KEY, JSON.stringify(catalog));
   console.log(
     JSON.stringify({
@@ -262,6 +263,9 @@ const ICON_RULES: [RegExp, number][] = [
   [/(^|\/)icon\.png$/, 90],
   [/(^|\/)icon[-_]?(1024|512)(x\d+)?\.png$/, 88],
   [/(^|\/)icon[-_]?(256|192|180|128)(x\d+)?\.png$/, 84],
+  // An icon folder whose files are named by size alone: icon/128.png.
+  [/(^|\/)icons?\/(1024|512)\.png$/, 86],
+  [/(^|\/)icons?\/(256|192|180|128)\.png$/, 82],
   [/(^|\/)icon\.(svg|webp)$/, 80],
   [/appicon\.appiconset\/[^/]*(1024|512)[^/]*\.png$/, 78],
   [/mipmap-xxxhdpi\/ic_launcher\.(png|webp)$/, 75],

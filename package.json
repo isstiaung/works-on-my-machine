@@ -1,0 +1,26 @@
+{
+  "name": "works-on-my-machine",
+  "description": "A private app store for everything you have built, read from your GitHub releases.",
+  "private": true,
+  "license": "MIT",
+  "author": "Sainath (@isstiaung)",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --var DEV_SKIP_ACCESS:true",
+    "deploy": "node scripts/deploy.mjs",
+    "types": "wrangler types --strict-vars false",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check": "npm run types && npm run typecheck && npm test"
+  },
+  "dependencies": {
+    "hono": "^5.0.5",
+    "jose": "^6.3.1"
+  },
+  "devDependencies": {
+    "@fontsource-variable/bricolage-grotesque": "^5.3.2",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0"
+  }
+}

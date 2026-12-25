@@ -1,0 +1,731 @@
+@font-face {
+  font-family: "Bricolage Grotesque";
+  src: url("/fonts/bricolage-grotesque.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+
+/* Tokens ------------------------------------------------------------- */
+
+:root {
+  color-scheme: light dark;
+
+  --page: #f1f2f6;
+  --surface: #ffffff;
+  --ink: #15172b;
+  --muted: #5b5e78;
+  --line: #dfe1ea;
+  --focus: #3d5afe;
+  --on-ink: #ffffff;
+
+  /* Each app's tile takes one of twelve hues at this lightness and chroma. */
+  --tile-l: 0.925;
+  --tile-c: 0.05;
+  --mono-l: 0.42;
+  --mono-c: 0.11;
+
+  --r-card: 26px;
+  --r-control: 999px;
+  --r-small: 7px;
+
+  --gutter: clamp(1.25rem, 4vw, 3rem);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #0f1120;
+    --surface: #191c30;
+    --ink: #ecedf6;
+    --muted: #a3a6bf;
+    --line: #2b2f49;
+    --focus: #8fa2ff;
+    --on-ink: #0f1120;
+
+    --tile-l: 0.33;
+    --tile-c: 0.06;
+    --mono-l: 0.86;
+    --mono-c: 0.09;
+  }
+}
+
+.hue-0 { --hue: 20; }
+.hue-1 { --hue: 50; }
+.hue-2 { --hue: 80; }
+.hue-3 { --hue: 110; }
+.hue-4 { --hue: 145; }
+.hue-5 { --hue: 175; }
+.hue-6 { --hue: 205; }
+.hue-7 { --hue: 235; }
+.hue-8 { --hue: 265; }
+.hue-9 { --hue: 295; }
+.hue-10 { --hue: 325; }
+.hue-11 { --hue: 355; }
+
+/* Base --------------------------------------------------------------- */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  padding: env(safe-area-inset-top) max(var(--gutter), env(safe-area-inset-right)) calc(4rem + env(safe-area-inset-bottom))
+    max(var(--gutter), env(safe-area-inset-left));
+  background: var(--page);
+  color: var(--ink);
+  font-family: "Bricolage Grotesque", ui-rounded, system-ui, sans-serif;
+  font-size: 1.0625rem;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body > * {
+  max-width: 70rem;
+  margin-inline: auto;
+}
+
+h1,
+h2,
+h3,
+p,
+ul {
+  margin: 0;
+}
+
+ul {
+  padding: 0;
+  list-style: none;
+}
+
+a {
+  color: inherit;
+  text-decoration-thickness: 0.08em;
+  text-underline-offset: 0.18em;
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+time {
+  white-space: nowrap;
+}
+
+/* Buttons ------------------------------------------------------------ */
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.5rem;
+  padding: 0.4rem 1.15rem;
+  border: 1.5px solid var(--ink);
+  border-radius: var(--r-control);
+  background: var(--ink);
+  color: var(--on-ink);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 650;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  touch-action: manipulation;
+  transition: transform 120ms ease-out;
+}
+
+.button.quiet {
+  background: transparent;
+  color: var(--ink);
+}
+
+.button:active {
+  transform: scale(0.96);
+}
+
+.button:focus-visible {
+  border-radius: var(--r-control);
+}
+
+/* Icons and tiles ---------------------------------------------------- */
+
+.tile {
+  display: grid;
+  place-items: center;
+  background: oklch(var(--tile-l) var(--tile-c) var(--hue));
+}
+
+.icon {
+  display: block;
+  width: 6rem;
+  height: 6rem;
+  border-radius: 22.5%;
+  object-fit: cover;
+  box-shadow: 0 0.5rem 1.25rem -0.5rem oklch(0.3 0.08 var(--hue) / 0.45);
+}
+
+.icon-fallback {
+  display: grid;
+  place-items: center;
+  background: var(--surface);
+  color: oklch(var(--mono-l) var(--mono-c) var(--hue));
+  font-size: 2.5rem;
+  font-weight: 750;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+
+/* Home --------------------------------------------------------------- */
+
+.masthead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem 2rem;
+  padding-block: clamp(2rem, 7vw, 4.5rem) clamp(1.5rem, 4vw, 2.5rem);
+}
+
+.masthead h1 {
+  font-size: clamp(2.75rem, 9vw, 5rem);
+  font-weight: 750;
+  letter-spacing: -0.045em;
+  line-height: 0.95;
+}
+
+.refresh {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(17.5rem, 1fr));
+  gap: 1.25rem;
+}
+
+.card {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  overflow: hidden;
+  border-radius: var(--r-card);
+  background: var(--surface);
+}
+
+.card > .tile {
+  aspect-ratio: 16 / 10;
+}
+
+.card-body {
+  padding: 1.1rem 1.25rem 0;
+}
+
+.card h2 {
+  font-size: 1.375rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+/* The whole card opens the app; the button sits above that hit area. */
+.card-link {
+  text-decoration: none;
+}
+
+.card-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--r-card);
+}
+
+.card-link:focus-visible {
+  outline: none;
+}
+
+.card-link:focus-visible::after {
+  outline: 3px solid var(--focus);
+  outline-offset: -3px;
+}
+
+.card-desc {
+  display: -webkit-box;
+  overflow: hidden;
+  margin-top: 0.3rem;
+  color: var(--muted);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin-top: 0.75rem;
+}
+
+.badges li,
+.flag {
+  padding: 0.1rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r-small);
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 550;
+}
+
+.card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 1.25rem 1.25rem;
+}
+
+.card-foot .button {
+  position: relative;
+}
+
+.card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.6rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.version {
+  color: var(--ink);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.empty {
+  max-width: 34rem;
+  padding: 2rem;
+  border-radius: var(--r-card);
+  background: var(--surface);
+}
+
+.empty h2 {
+  font-size: 1.375rem;
+  letter-spacing: -0.02em;
+}
+
+.empty p {
+  margin-top: 0.5rem;
+  color: var(--muted);
+}
+
+/* On a phone the cards become rows: icon on the left, action on the right. */
+@media (max-width: 38rem) {
+  .grid {
+    grid-template-columns: 1fr;
+    gap: 0.75rem;
+  }
+
+  .card {
+    grid-template-columns: 5.5rem 1fr;
+    grid-template-rows: auto auto;
+  }
+
+  .card > .tile {
+    grid-row: 1 / -1;
+    aspect-ratio: auto;
+  }
+
+  .card .icon {
+    width: 3.75rem;
+    height: 3.75rem;
+  }
+
+  .card .icon-fallback {
+    font-size: 1.5rem;
+  }
+
+  .card-body {
+    padding: 0.9rem 1rem 0;
+  }
+
+  .card h2 {
+    font-size: 1.1875rem;
+  }
+
+  .badges {
+    margin-top: 0.5rem;
+  }
+
+  .card-foot {
+    padding: 0.75rem 1rem 0.9rem;
+  }
+}
+
+/* App page ----------------------------------------------------------- */
+
+.back {
+  padding-block: 1.5rem 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.back a {
+  display: inline-block;
+  padding-block: 0.5rem;
+}
+
+.app-head {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: clamp(1.25rem, 4vw, 2.5rem);
+  padding-block: clamp(1rem, 3vw, 2rem) clamp(2rem, 5vw, 3.5rem);
+}
+
+.app-head .tile {
+  width: clamp(7rem, 24vw, 13rem);
+  aspect-ratio: 1;
+  border-radius: var(--r-card);
+}
+
+.app-head .icon {
+  width: 62%;
+  height: auto;
+  aspect-ratio: 1;
+}
+
+.app-head .icon-fallback {
+  font-size: clamp(1.75rem, 7vw, 3.5rem);
+}
+
+.app-intro h1 {
+  font-size: clamp(2.125rem, 7vw, 4rem);
+  font-weight: 750;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+
+.lede {
+  max-width: 38rem;
+  margin-top: 0.75rem;
+  color: var(--muted);
+  font-size: clamp(1rem, 2.2vw, 1.1875rem);
+  line-height: 1.45;
+}
+
+.app-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  margin-top: 0.9rem;
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+@media (max-width: 30rem) {
+  .app-head {
+    grid-template-columns: 1fr;
+    justify-items: start;
+  }
+}
+
+.app section + section {
+  margin-top: clamp(2.5rem, 6vw, 4rem);
+}
+
+.app h2 {
+  margin-bottom: 1rem;
+  font-size: 1.625rem;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+}
+
+.builds,
+.history {
+  overflow: hidden;
+  border-radius: var(--r-card);
+  background: var(--surface);
+}
+
+.build {
+  display: grid;
+  grid-template-columns: minmax(11rem, 1fr) 2fr;
+  gap: 0.5rem 2rem;
+  padding: 1.25rem 1.5rem;
+}
+
+.build + .build,
+.release + .release {
+  border-top: 1px solid var(--line);
+}
+
+.build h3 {
+  font-size: 1.1875rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.build-what p {
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+.build-files {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.build-files li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+}
+
+.file-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.5rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 0.9375rem;
+}
+
+.file-size {
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.steps {
+  grid-column: 2;
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+.steps summary {
+  display: inline-block;
+  padding-block: 0.25rem;
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 0.08em;
+  text-underline-offset: 0.18em;
+  cursor: pointer;
+  list-style: none;
+}
+
+.steps summary::-webkit-details-marker {
+  display: none;
+}
+
+.steps p {
+  max-width: 34rem;
+  margin-top: 0.35rem;
+}
+
+@media (max-width: 44rem) {
+  .build {
+    grid-template-columns: 1fr;
+    padding: 1.1rem 1.15rem;
+  }
+
+  .steps {
+    grid-column: 1;
+  }
+}
+
+/* Version history ---------------------------------------------------- */
+
+.release summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.15rem 1rem;
+  padding: 1rem 1.5rem;
+  color: var(--muted);
+  font-size: 0.9375rem;
+  cursor: pointer;
+  list-style: none;
+}
+
+.release summary::-webkit-details-marker {
+  display: none;
+}
+
+.release summary::after {
+  content: "Show";
+  margin-left: auto;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.release[open] summary::after {
+  content: "Hide";
+}
+
+.release summary:focus-visible {
+  outline-offset: -3px;
+  border-radius: 10px;
+}
+
+.release-tag {
+  color: var(--ink);
+  font-size: 1.0625rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.files {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0 1.5rem 1.1rem;
+}
+
+.files li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.75rem;
+}
+
+.files a {
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.notes {
+  max-width: 44rem;
+  padding: 0 1.5rem 1.4rem;
+  overflow-wrap: anywhere;
+  font-size: 0.9688rem;
+}
+
+.notes > * {
+  margin-block: 0 0.7rem;
+}
+
+.notes > :last-child {
+  margin-bottom: 0;
+}
+
+.notes h1,
+.notes h2,
+.notes h3,
+.notes h4 {
+  margin-top: 1.1rem;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.notes ul,
+.notes ol {
+  padding-left: 1.25rem;
+  list-style: revert;
+}
+
+.notes li + li {
+  margin-top: 0.2rem;
+}
+
+.notes code {
+  padding: 0.05em 0.3em;
+  border-radius: 5px;
+  background: var(--page);
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.875em;
+}
+
+.notes pre {
+  overflow-x: auto;
+  padding: 0.85rem 1rem;
+  border-radius: 12px;
+  background: var(--page);
+}
+
+.notes pre code {
+  padding: 0;
+  background: none;
+}
+
+.notes img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 10px;
+}
+
+@media (max-width: 44rem) {
+  .release summary {
+    padding-inline: 1.15rem;
+  }
+
+  .files,
+  .notes {
+    padding-inline: 1.15rem;
+  }
+}
+
+/* Messages ----------------------------------------------------------- */
+
+.message {
+  max-width: 36rem;
+  padding-block: clamp(2rem, 8vw, 5rem);
+}
+
+.message h1 {
+  font-size: clamp(2.125rem, 7vw, 3.5rem);
+  font-weight: 750;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+
+.message p {
+  margin-block: 1rem 1.5rem;
+  color: var(--muted);
+  font-size: 1.125rem;
+}
+
+/* Motion ------------------------------------------------------------- */
+
+/* Opening an app carries its icon from the grid to the app's page. */
+@view-transition {
+  navigation: auto;
+}
+
+::view-transition-group(*) {
+  animation-duration: 260ms;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  @view-transition {
+    navigation: none;
+  }
+
+  .button {
+    transition: none;
+  }
+}

@@ -1,0 +1,10 @@
+# Copy to .dev.vars and fill in. That file is ignored by git.
+
+# A fine-grained personal access token: all repositories, read-only
+# "Contents" and "Metadata". Nothing broader is needed.
+GITHUB_TOKEN=
+
+# Only needed for the first deploy (see the README). `npm run dev` skips the
+# Access check, so these can stay empty for local work.
+ACCESS_TEAM_DOMAIN=
+ACCESS_AUD=

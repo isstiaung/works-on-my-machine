@@ -1,0 +1,309 @@
+import type { Child } from "hono/jsx";
+import { config } from "../store.config";
+import { latestBuilds, type App, type Asset, type Catalog, type LatestBuild } from "./catalog";
+import { cssSlug, formatBytes, formatDate, hueIndex, monogram, relativeTime } from "./format";
+import {
+  actionVerb,
+  installableOn,
+  installSteps,
+  PLATFORM_LABEL,
+  type Device,
+} from "./platforms";
+
+const appPath = (app: App) => `/apps/${encodeURIComponent(app.repo)}`;
+const downloadPath = (asset: Asset) => `/download/${encodeURIComponent(asset.id)}`;
+const transitionName = (app: App) => `vt-${cssSlug(app.repo)}`;
+
+/** Lets an app's icon travel between the grid and its own page. */
+export function transitionCss(apps: App[]): string {
+  return apps
+    .map((app) => `.${transitionName(app)}{view-transition-name:${transitionName(app)}}`)
+    .join("");
+}
+
+export function Layout(props: { title: string; nonce: string; css?: string; children: Child }) {
+  return (
+    <html lang="en">
+      <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+        <meta name="robots" content="noindex, nofollow" />
+        <meta name="theme-color" content="#f1f2f6" media="(prefers-color-scheme: light)" />
+        <meta name="theme-color" content="#0f1120" media="(prefers-color-scheme: dark)" />
+        <title>{props.title}</title>
+        <meta name="description" content={config.description} />
+        <meta name="application-name" content={config.title} />
+        <meta name="apple-mobile-web-app-title" content={config.shortName} />
+        <meta name="mobile-web-app-capable" content="yes" />
+        <link rel="manifest" href="/pwa/manifest.webmanifest" />
+        <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+        <link rel="apple-touch-icon" href="/pwa/apple-touch-icon.png" />
+        <link rel="preload" href="/fonts/bricolage-grotesque.woff2" as="font" type="font/woff2" crossorigin="" />
+        <link rel="stylesheet" href="/styles.css" />
+        {props.css ? <style nonce={props.nonce} dangerouslySetInnerHTML={{ __html: props.css }} /> : null}
+      </head>
+      <body>{props.children}</body>
+    </html>
+  );
+}
+
+function AppIcon({ app }: { app: App }) {
+  if (app.icon) {
+    return (
+      <img
+        class={`icon ${transitionName(app)}`}
+        src={`/icons/${encodeURIComponent(app.repo)}?v=${app.icon.sha.slice(0, 12)}`}
+        alt=""
+        width="256"
+        height="256"
+        decoding="async"
+      />
+    );
+  }
+  return (
+    <span class={`icon icon-fallback ${transitionName(app)}`} aria-hidden="true">
+      {monogram(app.name)}
+    </span>
+  );
+}
+
+/** The one build worth a button on the grid: the newest that fits this device. */
+function primaryBuild(builds: LatestBuild[], device: Device): LatestBuild | undefined {
+  for (const platform of installableOn(device)) {
+    const build = builds.find((candidate) => candidate.platform === platform);
+    if (build) return build;
+  }
+  return undefined;
+}
+
+function RefreshForm({ syncedAt }: { syncedAt: string }) {
+  return (
+    <form class="refresh" method="post" action="/refresh">
+      <p>
+        Checked GitHub <time datetime={syncedAt}>{relativeTime(syncedAt)}</time>
+      </p>
+      <button class="button quiet" type="submit">
+        Check for new releases
+      </button>
+    </form>
+  );
+}
+
+export function HomePage(props: { catalog: Catalog; device: Device; nonce: string }) {
+  const { catalog, device } = props;
+  return (
+    <Layout title={config.title} nonce={props.nonce} css={transitionCss(catalog.apps)}>
+      <header class="masthead">
+        <h1>{config.title}</h1>
+        <RefreshForm syncedAt={catalog.syncedAt} />
+      </header>
+      <main>
+        {catalog.apps.length === 0 ? (
+          <div class="empty">
+            <h2>No releases with files yet</h2>
+            <p>
+              Publish a GitHub release with a build attached in any of your repos, then check for new
+              releases.
+            </p>
+          </div>
+        ) : (
+          <ul class="grid">
+            {catalog.apps.map((app) => (
+              <AppCard app={app} device={device} />
+            ))}
+          </ul>
+        )}
+      </main>
+    </Layout>
+  );
+}
+
+function AppCard({ app, device }: { app: App; device: Device }) {
+  const builds = latestBuilds(app);
+  const newest = app.releases[0]!;
+  const primary = primaryBuild(builds, device);
+  const direct = primary?.assets.length === 1 ? primary.assets[0] : undefined;
+
+  return (
+    <li class="card">
+      <div class={`tile hue-${hueIndex(app.repo)}`}>
+        <AppIcon app={app} />
+      </div>
+      <div class="card-body">
+        <h2>
+          <a class="card-link" href={appPath(app)}>
+            {app.name}
+          </a>
+        </h2>
+        {app.description ? <p class="card-desc">{app.description}</p> : null}
+        <ul class="badges">
+          {builds.map((build) => (
+            <li>{PLATFORM_LABEL[build.platform]}</li>
+          ))}
+        </ul>
+      </div>
+      <div class="card-foot">
+        <p class="card-meta">
+          <span class="version">{newest.version}</span>
+          <time datetime={newest.publishedAt}>{relativeTime(newest.publishedAt)}</time>
+        </p>
+        {direct && primary ? (
+          <a
+            class="button"
+            href={downloadPath(direct)}
+            aria-label={`${actionVerb(primary.platform, device)} ${app.name} ${primary.release.version} for ${PLATFORM_LABEL[primary.platform]}`}
+          >
+            {actionVerb(primary.platform, device)}
+          </a>
+        ) : (
+          <a class="button quiet" href={appPath(app)} aria-label={`See downloads for ${app.name}`}>
+            See downloads
+          </a>
+        )}
+      </div>
+    </li>
+  );
+}
+
+export function AppPage(props: { app: App; device: Device; nonce: string }) {
+  const { app, device } = props;
+  const fits = installableOn(device);
+  const builds = latestBuilds(app).sort(
+    (a, b) => Number(fits.includes(b.platform)) - Number(fits.includes(a.platform)),
+  );
+
+  return (
+    <Layout title={`${app.name} – ${config.title}`} nonce={props.nonce} css={transitionCss([app])}>
+      <nav class="back">
+        <a href="/">All apps</a>
+      </nav>
+      <main class="app">
+        <header class="app-head">
+          <div class={`tile hue-${hueIndex(app.repo)}`}>
+            <AppIcon app={app} />
+          </div>
+          <div class="app-intro">
+            <h1>{app.name}</h1>
+            {app.description ? <p class="lede">{app.description}</p> : null}
+            <ul class="app-links">
+              <li>
+                <a href={app.repoUrl} rel="noreferrer">
+                  {app.isPrivate ? "Private repo on GitHub" : "Source on GitHub"}
+                </a>
+              </li>
+              {app.homepageUrl ? (
+                <li>
+                  <a href={app.homepageUrl} rel="noreferrer">
+                    Website
+                  </a>
+                </li>
+              ) : null}
+              {app.isArchived ? <li>Archived</li> : null}
+            </ul>
+          </div>
+        </header>
+
+        <section aria-labelledby="latest">
+          <h2 id="latest">Latest builds</h2>
+          <ul class="builds">
+            {builds.map((build) => (
+              <BuildRow build={build} device={device} highlighted={fits.includes(build.platform)} />
+            ))}
+          </ul>
+        </section>
+
+        <section aria-labelledby="history">
+          <h2 id="history">Version history</h2>
+          <div class="history">
+            {app.releases.map((release, index) => (
+              <details class="release" open={index === 0}>
+                <summary>
+                  <span class="release-tag">{release.tag}</span>
+                  <time datetime={release.publishedAt}>{formatDate(release.publishedAt)}</time>
+                  {release.prerelease ? <span class="flag">Pre-release</span> : null}
+                </summary>
+                <ul class="files">
+                  {release.assets.map((asset) => (
+                    <li>
+                      <a href={downloadPath(asset)}>{asset.name}</a>
+                      <span class="file-size">{formatBytes(asset.size)}</span>
+                    </li>
+                  ))}
+                </ul>
+                {release.notesHtml ? (
+                  <div class="notes" dangerouslySetInnerHTML={{ __html: release.notesHtml }} />
+                ) : null}
+              </details>
+            ))}
+          </div>
+        </section>
+      </main>
+    </Layout>
+  );
+}
+
+function BuildRow(props: { build: LatestBuild; device: Device; highlighted: boolean }) {
+  const { build, device, highlighted } = props;
+  const steps = installSteps(build.platform, build.assets[0]!.name);
+  const verb = actionVerb(build.platform, device);
+  return (
+    <li class="build">
+      <div class="build-what">
+        <h3>{PLATFORM_LABEL[build.platform]}</h3>
+        <p>
+          Version {build.release.version}, released{" "}
+          <time datetime={build.release.publishedAt}>{formatDate(build.release.publishedAt)}</time>
+        </p>
+      </div>
+      <ul class="build-files">
+        {build.assets.map((asset) => (
+          <li>
+            <span class="file-name">
+              {asset.name} <span class="file-size">{formatBytes(asset.size)}</span>
+            </span>
+            <a
+              class={highlighted ? "button" : "button quiet"}
+              href={downloadPath(asset)}
+              aria-label={`${verb} ${asset.name}`}
+            >
+              {verb}
+            </a>
+          </li>
+        ))}
+      </ul>
+      {steps ? (
+        <details class="steps">
+          <summary>How to install</summary>
+          <p>{steps}</p>
+        </details>
+      ) : null}
+    </li>
+  );
+}
+
+export function MessagePage(props: {
+  nonce: string;
+  heading: string;
+  body: string;
+  /** Offer the refresh button, for problems a new sync can fix. */
+  canRefresh?: boolean;
+}) {
+  return (
+    <Layout title={`${props.heading} – ${config.title}`} nonce={props.nonce}>
+      <nav class="back">
+        <a href="/">All apps</a>
+      </nav>
+      <main class="message">
+        <h1>{props.heading}</h1>
+        <p>{props.body}</p>
+        {props.canRefresh ? (
+          <form method="post" action="/refresh">
+            <button class="button" type="submit">
+              Check for new releases
+            </button>
+          </form>
+        ) : null}
+      </main>
+    </Layout>
+  );
+}

@@ -1,0 +1,33 @@
+name: Bug report
+description: Something in the store doesn't work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Leave out anything private: your hostname, Access details, token, and the names of private repos.
+        For a security problem, use **Security → Report a vulnerability** instead of this form.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what you got.
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: An example, if it's about a file or icon
+      description: The file name that was sorted wrongly, or where the icon sits in the repo. Use a made-up repo name.
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where did you see it?
+      options:
+        - Android phone
+        - iPhone or iPad
+        - Mac
+        - Windows or Linux
+        - Deploying or running locally
+    validations:
+      required: true

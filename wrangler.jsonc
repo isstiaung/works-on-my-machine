@@ -1,0 +1,28 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "personal-app-store",
+  "main": "src/index.tsx",
+  "compatibility_date": "2026-12-17",
+
+  // The store is reached on a custom domain behind Cloudflare Access, never
+  // on workers.dev. The domain is attached once, on the first deploy (see the
+  // README), so no hostname is written here.
+  "workers_dev": false,
+  "preview_urls": false,
+
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true },
+
+  // Holds the catalog read from GitHub. Wrangler creates it on first deploy.
+  "kv_namespaces": [{ "binding": "CATALOG" }],
+
+  // Looks for new releases every 30 minutes.
+  "triggers": { "crons": ["*/30 * * * *"] },
+
+  // GITHUB_TOKEN: fine-grained, read-only Contents and Metadata.
+  // ACCESS_TEAM_DOMAIN: the team name from <team>.cloudflareaccess.com.
+  // ACCESS_AUD: the Access application's audience tag.
+  // The Worker refuses every request while either Access value is missing.
+  "secrets": { "required": ["GITHUB_TOKEN", "ACCESS_TEAM_DOMAIN", "ACCESS_AUD"] },
+
+  "observability": { "enabled": true, "traces": { "enabled": true } }
+}

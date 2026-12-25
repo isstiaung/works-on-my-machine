@@ -1,8 +1,22 @@
-import { describe, expect, it } from "vitest";
-import { isHidden, latestBuilds, looksLikeExtensionRepo, pickIcon, type App, type Release } from "../src/catalog";
-import { humanize, monogram, readmeExcerpt, versionFromTag } from "../src/format";
-import type { TreeEntry } from "../src/github";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  compareListing,
+  describeFailure,
+  isHidden,
+  latestBuilds,
+  listedForWebsite,
+  looksLikeExtensionRepo,
+  pickIcon,
+  stillFailing,
+  syncCatalog,
+  type App,
+  type Catalog,
+  type Release,
+} from "../src/catalog";
+import { displayAddress, humanize, monogram, readmeExcerpt, versionFromTag, webAddress } from "../src/format";
+import { GitHubError, type TreeEntry } from "../src/github";
 import { detectDevice, detectPlatform, type Platform } from "../src/platforms";
+import { chosenWebsite, settingsFromForm, typedAddress, type Settings } from "../src/settings";
 
 const blob = (path: string, size = 1000): TreeEntry => ({ path, type: "blob", sha: `sha:${path}`, size });
 
@@ -69,6 +83,213 @@ describe("isHidden", () => {
 
   it("hides a repo listed by name, whatever the case", () => {
     expect(isHidden(repo("Old-Builds"), new Set(["old-builds"]), "appstore-hide")).toBe(true);
+  });
+});
+
+describe("websites", () => {
+  const plain = { isFork: false, isArchived: false };
+
+  it("lists a repo without releases for its website link", () => {
+    expect(listedForWebsite(plain, "https://tide-clock.example/")).toBe(true);
+    expect(listedForWebsite(plain, null)).toBe(false);
+  });
+
+  it("leaves out forks and archived repos that have only a link", () => {
+    expect(listedForWebsite({ ...plain, isFork: true }, "https://upstream.example/")).toBe(false);
+    expect(listedForWebsite({ ...plain, isArchived: true }, "https://retired.example/")).toBe(false);
+  });
+
+  it("accepts only web addresses as links", () => {
+    expect(webAddress(" https://tide-clock.example ")).toBe("https://tide-clock.example/");
+    expect(webAddress("http://tide-clock.example/play")).toBe("http://tide-clock.example/play");
+    expect(webAddress("javascript:alert(1)")).toBeNull();
+    expect(webAddress("tide-clock.example")).toBeNull();
+    expect(webAddress("")).toBeNull();
+    expect(webAddress(null)).toBeNull();
+  });
+
+  it("shows an address without its scheme or trailing slash", () => {
+    expect(displayAddress("https://tide-clock.example/")).toBe("tide-clock.example");
+    expect(displayAddress("https://example.com/tide-clock/")).toBe("example.com/tide-clock");
+  });
+
+  it("puts apps first by newest release, then websites by last push", () => {
+    const app = (publishedAt: string) => ({ releases: [{ publishedAt } as Release], pushedAt: "2026-12-30T00:00:00Z" });
+    const site = (pushedAt: string | null) => ({ releases: [], pushedAt });
+    const sorted = [site("2026-11-01T00:00:00Z"), app("2026-10-01T00:00:00Z"), site("2026-12-01T00:00:00Z"), app("2026-10-09T00:00:00Z")]
+      .sort(compareListing)
+      .map((item) => item.releases[0]?.publishedAt ?? item.pushedAt);
+    expect(sorted).toEqual([
+      "2026-10-09T00:00:00Z",
+      "2026-10-01T00:00:00Z",
+      "2026-12-01T00:00:00Z",
+      "2026-11-01T00:00:00Z",
+    ]);
+  });
+});
+
+describe("a failed check of GitHub", () => {
+  const at = new Date("2026-12-20T10:30:00Z");
+
+  it("says when the token was rejected", () => {
+    const failure = describeFailure(new GitHubError("GitHub rejected the token.", 401), at);
+    expect(failure).toEqual({ at: "2026-12-20T10:30:00.000Z", reason: "GitHub rejected the token.", tokenRejected: true });
+    expect(describeFailure(new GitHubError("GitHub answered with status 502.", 502), at).tokenRejected).toBe(false);
+  });
+
+  it("keeps the details of an unexpected error out of the page", () => {
+    expect(describeFailure(new Error("secret detail"), at).reason).not.toContain("secret detail");
+  });
+
+  it("counts only until a later check succeeds", () => {
+    const failure = describeFailure(new Error("x"), at);
+    expect(stillFailing(failure, { syncedAt: "2026-12-20T10:00:00.000Z" })).toBe(true);
+    expect(stillFailing(failure, { syncedAt: "2026-12-20T11:00:00.000Z" })).toBe(false);
+    expect(stillFailing(null, { syncedAt: "2026-12-20T10:00:00.000Z" })).toBe(false);
+  });
+});
+
+describe("settings", () => {
+  const form = (fields: Record<string, string>) => (name: string) => fields[name] ?? null;
+
+  it("reads hide, no website and a typed address for known repos only", () => {
+    const { settings, invalid } = settingsFromForm(
+      form({
+        "hide:Tide-Clock": "on",
+        "site:tab-tally": " tab-tally.example ",
+        "nosite:pocket-atlas": "on",
+        "site:pocket-atlas": "https://ignored.example",
+        "site:margin-notes": "",
+        "hide:not-a-repo": "on",
+      }),
+      ["Tide-Clock", "tab-tally", "pocket-atlas", "margin-notes"],
+    );
+    expect(invalid).toEqual([]);
+    expect(settings.projects).toEqual({
+      "tide-clock": { hidden: true },
+      "tab-tally": { website: "https://tab-tally.example/" },
+      "pocket-atlas": { website: null },
+    });
+  });
+
+  it("reports an address it cannot use and keeps what was typed", () => {
+    const { settings, invalid } = settingsFromForm(form({ "site:tab-tally": "not an address" }), ["tab-tally"]);
+    expect(invalid).toEqual([{ repo: "tab-tally", typed: "not an address" }]);
+    expect(settings.projects).toEqual({});
+  });
+
+  it("accepts only web addresses, adding https:// when it is missing", () => {
+    expect(typedAddress("tab-tally.example/app")).toBe("https://tab-tally.example/app");
+    expect(typedAddress("http://tab-tally.example")).toBe("http://tab-tally.example/");
+    expect(typedAddress("javascript:alert(1)")).toBeNull();
+    expect(typedAddress("mailto:me@tab-tally.example")).toBeNull();
+    expect(typedAddress("ftp://tab-tally.example")).toBeNull();
+    expect(typedAddress("  ")).toBeNull();
+  });
+
+  it("prefers the owner's choice over the link on GitHub", () => {
+    expect(chosenWebsite({}, "https://github-link.example/")).toBe("https://github-link.example/");
+    expect(chosenWebsite({ website: "https://mine.example/" }, "https://github-link.example/")).toBe("https://mine.example/");
+    expect(chosenWebsite({ website: null }, "https://github-link.example/")).toBeNull();
+    expect(listedForWebsite({ isFork: true, isArchived: false }, "https://mine.example/", true)).toBe(true);
+  });
+});
+
+describe("a check of GitHub", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const repo = (name: string, extra: Record<string, unknown> = {}) => ({
+    name,
+    description: `About ${name}`,
+    isPrivate: false,
+    isArchived: false,
+    isFork: false,
+    pushedAt: "2026-12-01T00:00:00Z",
+    url: `https://github.com/example/${name}`,
+    homepageUrl: null,
+    defaultBranchRef: null,
+    repositoryTopics: { nodes: [] },
+    releases: { nodes: [] },
+    ...extra,
+  });
+  const release = (tag: string, file: string) => ({
+    tagName: tag,
+    name: null,
+    publishedAt: "2026-12-10T00:00:00Z",
+    createdAt: "2026-12-10T00:00:00Z",
+    isDraft: false,
+    isPrerelease: false,
+    descriptionHTML: "",
+    url: "",
+    releaseAssets: { nodes: [{ id: `id-${file}`, name: file, size: 1, downloadCount: 0 }] },
+  });
+  const repos = [
+    repo("pocket-atlas", { releases: { nodes: [release("v1.0.0", "pocket-atlas.apk")] }, homepageUrl: "https://pocket-atlas.example" }),
+    repo("tide-clock", { homepageUrl: "https://tide-clock.example" }),
+    repo("tab-tally", { homepageUrl: "https://old.example" }),
+    repo("margin-notes"),
+    repo("paper-kite", { homepageUrl: "https://paper-kite.example" }),
+    repo("score-pad", { homepageUrl: "https://upstream.example", isFork: true }),
+    repo("rain-check", { homepageUrl: "https://rain-check.example", repositoryTopics: { nodes: [{ topic: { name: "appstore-hide" } }] } }),
+    repo("plant-pal"),
+  ];
+
+  /** A stand-in for GitHub and for the store's storage. */
+  function setUp(settings: Settings, github: "up" | "down" = "up") {
+    const stored = new Map<string, string>([["settings", JSON.stringify(settings)]]);
+    const env = {
+      GITHUB_TOKEN: "sample",
+      CATALOG: {
+        get: async (key: string) => (stored.has(key) ? JSON.parse(stored.get(key)!) : null),
+        put: async (key: string, value: string) => void stored.set(key, value),
+      },
+    } as unknown as Env;
+    vi.stubGlobal("fetch", async (_url: string, init: { body: string }) => {
+      if (github === "down") return new Response("", { status: 401 });
+      const { query } = JSON.parse(init.body) as { query: string };
+      if (query.includes("viewer")) {
+        return Response.json({
+          data: { viewer: { login: "example", repositories: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: repos.map(({ name }) => ({ name })) } } },
+        });
+      }
+      const wanted = [...query.matchAll(/(r\d+): repository\(owner: "example", name: "([^"]+)"\)/g)];
+      return Response.json({ data: Object.fromEntries(wanted.map(([, alias, name]) => [alias, repos.find((r) => r.name === name)])) });
+    });
+    return { env, stored };
+  }
+
+  it("lists apps, then websites, and applies the Settings page's choices", async () => {
+    const { env } = setUp({
+      projects: {
+        "tab-tally": { website: "https://tab-tally.example/" },
+        "margin-notes": { website: "https://margin-notes.example/" },
+        "paper-kite": { hidden: true },
+        "pocket-atlas": { website: null },
+        "tide-clock": {},
+      },
+    });
+    const catalog = await syncCatalog(env);
+    expect(catalog.apps.map((app) => [app.repo, app.homepageUrl, app.releases.length])).toEqual([
+      ["pocket-atlas", null, 1],
+      ["tide-clock", "https://tide-clock.example/", 0],
+      ["tab-tally", "https://tab-tally.example/", 0],
+      ["margin-notes", "https://margin-notes.example/", 0],
+    ]);
+    // Every repo is remembered for the Settings page, listed or not.
+    expect(catalog.repos.map((entry) => entry.name)).toEqual([...repos.map((r) => r.name)].sort());
+    expect(catalog.repos.find((entry) => entry.name === "rain-check")?.hiddenBySetup).toBe(true);
+    expect(catalog.repos.find((entry) => entry.name === "tab-tally")?.website).toBe("https://old.example/");
+  });
+
+  it("writes down a failure and leaves the stored list alone", async () => {
+    const { env, stored } = setUp({ projects: {} }, "down");
+    const before: Catalog = { version: 3, owner: "example", syncedAt: "2026-12-01T00:00:00.000Z", apps: [], repos: [] };
+    stored.set("catalog", JSON.stringify(before));
+    await expect(syncCatalog(env)).rejects.toThrow("GitHub rejected the token");
+    expect(JSON.parse(stored.get("catalog")!)).toEqual(before);
+    const failure = JSON.parse(stored.get("sync-failure")!);
+    expect(failure.tokenRejected).toBe(true);
+    expect(stillFailing(failure, before)).toBe(true);
   });
 });
 

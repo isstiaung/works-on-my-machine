@@ -5,7 +5,8 @@ your GitHub repos and puts them on one page, behind a sign-in, so you can
 install your own apps and extensions on any of your devices.
 
 Any repo you own that has a release with a file attached shows up by itself,
-private repos included. You upload nothing here.
+private repos included. So does a repo with a website link in its About box.
+You upload nothing here.
 
 ## What you get
 
@@ -13,8 +14,12 @@ private repos included. You upload nothing here.
 - A page per app with the build that fits the device you are on (an `.apk` on
   Android, a `.dmg` on a Mac, a browser extension zip, and so on), install
   steps, and the full version history with release notes.
+- Your websites next to your apps: a repo with no builds but a website link
+  gets a card that opens the site.
 - Downloads that come straight from GitHub through a link that lasts under an
   hour, so private builds stay private.
+- A notice above the list when GitHub can't be read, for example because the
+  token has expired.
 - A page you can add to your phone's home screen.
 
 ## What it won't do
@@ -22,8 +27,8 @@ private repos included. You upload nothing here.
 - It is not public. Every request must pass Cloudflare Access, and the Worker
   checks the sign-in itself as well. With the Access settings missing it
   refuses everything.
-- It lists release files only. Websites and repos without releases don't
-  appear.
+- It lists a repo only for a release with a file attached or for the website
+  link in its About box. Forks and archived repos need a release.
 - It reads the repos owned by the token's account, not those of
   organisations.
 - It doesn't build, sign or notarise anything. An iPhone still can't install
@@ -68,12 +73,21 @@ served from that path.
 
 ## Choosing what's listed
 
-Most of it is decided in each app's own repo:
+The **Settings** page, linked from the home page, covers most of it: hide a
+repo, type the website a project should open, or drop a website and keep the
+builds. Those choices are saved in the store's own storage (Workers KV), so
+no repo name or address ends up in your fork's code.
 
-- **Hide a repo:** give it the GitHub topic `appstore-hide`.
+The rest is decided in each app's own repo:
+
+- **Hide a repo:** give it the GitHub topic `appstore-hide`. This also works
+  before the store has ever run.
 - **Set the icon:** add `.appstore/icon.png` to the repo. Otherwise the store
   looks in the usual places (an Expo `icon.png`, an extension's `icon128.png`,
   a favicon).
+- **List a website:** fill in the Website field of the repo's About box on
+  GitHub, or type an address on the Settings page, which wins over GitHub's.
+  A repo that also has builds shows the link on its own page.
 - **Set the description:** it is the repo's description on GitHub, or failing
   that the first paragraph of its README.
 

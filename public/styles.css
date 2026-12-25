@@ -16,6 +16,7 @@
   --muted: #5b5e78;
   --line: #dfe1ea;
   --focus: #3d5afe;
+  --warn: #b25e00;
   --on-ink: #ffffff;
 
   /* Each app's tile takes one of twelve hues at this lightness and chroma. */
@@ -39,6 +40,7 @@
     --muted: #a3a6bf;
     --line: #2b2f49;
     --focus: #8fa2ff;
+    --warn: #f0a24a;
     --on-ink: #0f1120;
 
     --tile-l: 0.33;
@@ -213,6 +215,41 @@ time {
   font-size: 0.9375rem;
 }
 
+.shelf + .shelf {
+  margin-top: clamp(2.5rem, 6vw, 4rem);
+}
+
+.shelf > h2 {
+  margin-bottom: 1rem;
+  font-size: 1.625rem;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+}
+
+/* The last check of GitHub failed, so the list below is out of date. */
+.notice {
+  max-width: 44rem;
+  margin-bottom: clamp(1.5rem, 4vw, 2.5rem);
+  padding: 1.1rem 1.25rem;
+  border: 2px solid var(--warn);
+  border-radius: var(--r-card);
+  background: var(--surface);
+}
+
+.notice h2 {
+  font-size: 1.1875rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.notice p {
+  margin-top: 0.25rem;
+  color: var(--muted);
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(17.5rem, 1fr));
@@ -236,7 +273,7 @@ time {
   padding: 1.1rem 1.25rem 0;
 }
 
-.card h2 {
+.card-title {
   font-size: 1.375rem;
   font-weight: 700;
   letter-spacing: -0.02em;
@@ -314,6 +351,11 @@ time {
   font-size: 0.875rem;
 }
 
+.address {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .version {
   color: var(--ink);
   font-weight: 650;
@@ -345,7 +387,8 @@ time {
   }
 
   .card {
-    grid-template-columns: 5.5rem 1fr;
+    /* minmax(0, …) keeps a wide button from pushing the card past the screen. */
+    grid-template-columns: 5.5rem minmax(0, 1fr);
     grid-template-rows: auto auto;
   }
 
@@ -367,7 +410,7 @@ time {
     padding: 0.9rem 1rem 0;
   }
 
-  .card h2 {
+  .card-title {
     font-size: 1.1875rem;
   }
 
@@ -376,7 +419,174 @@ time {
   }
 
   .card-foot {
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
     padding: 0.75rem 1rem 0.9rem;
+  }
+
+  /* The version and date stack beside the button; a button too wide for
+     that drops to its own line instead of leaving the card. */
+  .card-meta {
+    flex: 1 1 6rem;
+  }
+}
+
+/* Settings ----------------------------------------------------------- */
+
+.settings-head {
+  padding-top: clamp(1rem, 3vw, 2rem);
+}
+
+.settings-head h1 {
+  font-size: clamp(2.125rem, 7vw, 3.5rem);
+  font-weight: 750;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+
+.settings-head .lede {
+  max-width: 40rem;
+  margin-top: 0.75rem;
+  color: var(--muted);
+  font-size: 1.125rem;
+  line-height: 1.45;
+}
+
+.settings form,
+.settings .notice,
+.saved {
+  margin-top: clamp(1.5rem, 4vw, 2.5rem);
+}
+
+.settings .notice {
+  margin-bottom: 0;
+}
+
+.saved {
+  font-weight: 600;
+}
+
+.setting-list {
+  overflow: hidden;
+  border-radius: var(--r-card);
+  background: var(--surface);
+  line-height: 1.45;
+  list-style: none;
+}
+
+.setting {
+  display: grid;
+  grid-template-columns: minmax(11rem, 1fr) minmax(0, 1.6fr) auto;
+  align-items: start;
+  gap: 0.75rem 2rem;
+  padding: 1.1rem 1.5rem;
+}
+
+.setting + .setting {
+  border-top: 1px solid var(--line);
+}
+
+.setting-name {
+  overflow-wrap: anywhere;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.setting-what p + p,
+.hint {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.setting-site label {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.setting-site input {
+  width: 100%;
+  min-height: 2.5rem;
+  margin-block: 0.25rem;
+  padding: 0.4rem 0.75rem;
+  border: 1.5px solid var(--muted);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 1rem;
+}
+
+.setting-site input[aria-invalid="true"] {
+  border-color: var(--warn);
+  border-width: 2px;
+}
+
+.hint {
+  overflow-wrap: anywhere;
+}
+
+.setting-checks {
+  display: grid;
+  gap: 0.25rem;
+  padding-top: 1.35rem;
+  font-size: 0.9375rem;
+}
+
+.setting-checks label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 1.75rem;
+  white-space: nowrap;
+}
+
+.setting-checks input {
+  width: 1.125rem;
+  height: 1.125rem;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+.settings-save {
+  margin-top: 1.25rem;
+}
+
+.setting-more {
+  margin-top: clamp(2rem, 5vw, 3rem);
+}
+
+.setting-more summary {
+  display: inline-block;
+  padding-block: 0.25rem;
+  font-weight: 650;
+  text-decoration: underline;
+  text-decoration-thickness: 0.08em;
+  text-underline-offset: 0.18em;
+  cursor: pointer;
+  list-style: none;
+}
+
+.setting-more summary::-webkit-details-marker {
+  display: none;
+}
+
+.setting-more .setting-list {
+  margin-top: 1rem;
+}
+
+@media (max-width: 44rem) {
+  .setting {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 1rem 1.1rem;
+  }
+
+  .setting-checks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.5rem;
+    padding-top: 0;
   }
 }
 
@@ -472,6 +682,16 @@ time {
   grid-template-columns: minmax(11rem, 1fr) 2fr;
   gap: 0.5rem 2rem;
   padding: 1.25rem 1.5rem;
+}
+
+.site {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  padding: 1.25rem 1.5rem;
+  border-radius: var(--r-card);
+  background: var(--surface);
 }
 
 .build + .build,

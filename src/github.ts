@@ -15,6 +15,8 @@ export interface RepoNode {
   description: string | null;
   isPrivate: boolean;
   isArchived: boolean;
+  isFork: boolean;
+  pushedAt: string | null;
   url: string;
   homepageUrl: string | null;
   defaultBranchRef: { target: { oid: string } } | null;
@@ -61,6 +63,8 @@ const REPO_DETAIL_FRAGMENT = /* GraphQL */ `
     description
     isPrivate
     isArchived
+    isFork
+    pushedAt
     url
     homepageUrl
     defaultBranchRef { target { oid } }
@@ -125,8 +129,8 @@ export class GitHub {
     return payload.data;
   }
 
-  /** Every repo the token's owner owns that has at least one release. */
-  async reposWithReleases(): Promise<{ owner: string; repos: RepoNode[] }> {
+  /** Every repo the token's owner owns, with its releases and website link. */
+  async ownedRepos(): Promise<{ owner: string; repos: RepoNode[] }> {
     type Page = {
       viewer: {
         login: string;
@@ -155,7 +159,7 @@ export class GitHub {
       batches.push(names.slice(i, i + batchSize));
     }
     const details = await Promise.all(batches.map((batch) => this.repoDetails(owner, batch)));
-    return { owner, repos: details.flat().filter((repo) => repo.releases.nodes.length > 0) };
+    return { owner, repos: details.flat() };
   }
 
   private async repoDetails(owner: string, names: string[]): Promise<RepoNode[]> {

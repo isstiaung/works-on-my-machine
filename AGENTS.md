@@ -32,6 +32,7 @@ The README explains what it does and how to set it up.
 - `src/index.tsx`: routes, security headers, the scheduled sync.
 - `src/access.ts`: the Cloudflare Access check.
 - `src/github.ts`, `src/catalog.ts`: reading GitHub and building the catalog.
+- `src/settings.ts`: the owner's choices from the Settings page, kept in KV.
 - `src/platforms.ts`, `src/format.ts`: sorting files by platform, display text.
 - `src/views.tsx`, `public/styles.css`: the pages.
 - `store.config.ts`: title and per-repo overrides.

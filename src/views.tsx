@@ -1,7 +1,25 @@
 import type { Child } from "hono/jsx";
 import { config } from "../store.config";
-import { latestBuilds, type App, type Asset, type Catalog, type LatestBuild } from "./catalog";
-import { cssSlug, formatBytes, formatDate, hueIndex, monogram, relativeTime } from "./format";
+import {
+  findApp,
+  hasBuilds,
+  latestBuilds,
+  type App,
+  type Asset,
+  type Catalog,
+  type LatestBuild,
+  type RepoSummary,
+  type SyncFailure,
+} from "./catalog";
+import {
+  cssSlug,
+  displayAddress,
+  formatBytes,
+  formatDate,
+  hueIndex,
+  monogram,
+  relativeTime,
+} from "./format";
 import {
   actionVerb,
   installableOn,
@@ -9,6 +27,7 @@ import {
   PLATFORM_LABEL,
   type Device,
 } from "./platforms";
+import { fieldName, settingFor, type InvalidAddress, type Settings } from "./settings";
 
 const appPath = (app: App) => `/apps/${encodeURIComponent(app.repo)}`;
 const downloadPath = (asset: Asset) => `/download/${encodeURIComponent(asset.id)}`;
@@ -112,12 +131,39 @@ function RefreshForm({ syncedAt }: { syncedAt: string }) {
       <button class="button quiet" type="submit">
         Check for new releases
       </button>
+      <a href="/settings">Settings</a>
     </form>
   );
 }
 
-export function HomePage(props: { catalog: Catalog; device: Device; nonce: string }) {
+/** Says the list is out of date, why, and what fixes it. */
+function FailureNotice({ failure, syncedAt }: { failure: SyncFailure; syncedAt: string }) {
+  return (
+    <section class="notice" aria-labelledby="notice-title">
+      <h2 id="notice-title">Couldn't check GitHub</h2>
+      <p>
+        {failure.reason}{" "}
+        {failure.tokenRejected ? "Make a new token and save it as the GITHUB_TOKEN secret. " : null}
+        This list is from <time datetime={syncedAt}>{relativeTime(syncedAt)}</time>.
+      </p>
+    </section>
+  );
+}
+
+type CardHeading = "h2" | "h3";
+
+export function HomePage(props: {
+  catalog: Catalog;
+  device: Device;
+  nonce: string;
+  failure?: SyncFailure | null;
+}) {
   const { catalog, device } = props;
+  const apps = catalog.apps.filter(hasBuilds);
+  const websites = catalog.apps.filter((app) => !hasBuilds(app));
+  // The two lists get a heading each only when both are there to tell apart.
+  const sectioned = apps.length > 0 && websites.length > 0;
+  const heading: CardHeading = sectioned ? "h3" : "h2";
   return (
     <Layout title={config.title} nonce={props.nonce} css={transitionCss(catalog.apps)}>
       <header class="masthead">
@@ -125,27 +171,74 @@ export function HomePage(props: { catalog: Catalog; device: Device; nonce: strin
         <RefreshForm syncedAt={catalog.syncedAt} />
       </header>
       <main>
+        {props.failure ? <FailureNotice failure={props.failure} syncedAt={catalog.syncedAt} /> : null}
         {catalog.apps.length === 0 ? (
           <div class="empty">
-            <h2>No releases with files yet</h2>
+            <h2>Nothing to list yet</h2>
             <p>
-              Publish a GitHub release with a build attached in any of your repos, then check for new
-              releases.
+              Publish a GitHub release with a build attached, or give a repo a website link in its
+              About box, then check for new releases.
             </p>
           </div>
-        ) : (
-          <ul class="grid">
-            {catalog.apps.map((app) => (
-              <AppCard app={app} device={device} />
-            ))}
-          </ul>
-        )}
+        ) : null}
+        {apps.length > 0 ? (
+          <section class="shelf" aria-labelledby={sectioned ? "apps" : undefined}>
+            {sectioned ? <h2 id="apps">Apps</h2> : null}
+            <ul class="grid">
+              {apps.map((app) => (
+                <AppCard app={app} device={device} heading={heading} />
+              ))}
+            </ul>
+          </section>
+        ) : null}
+        {websites.length > 0 ? (
+          <section class="shelf" aria-labelledby={sectioned ? "websites" : undefined}>
+            {sectioned ? <h2 id="websites">Websites</h2> : null}
+            <ul class="grid">
+              {websites.map((app) => (
+                <WebsiteCard app={app} heading={heading} />
+              ))}
+            </ul>
+          </section>
+        ) : null}
       </main>
     </Layout>
   );
 }
 
-function AppCard({ app, device }: { app: App; device: Device }) {
+function CardTitle({ app, heading: Heading }: { app: App; heading: CardHeading }) {
+  return (
+    <Heading class="card-title">
+      <a class="card-link" href={appPath(app)}>
+        {app.name}
+      </a>
+    </Heading>
+  );
+}
+
+/** A project with no builds: the card opens its page, the button its website. */
+function WebsiteCard({ app, heading }: { app: App; heading: CardHeading }) {
+  const website = app.homepageUrl!;
+  return (
+    <li class="card">
+      <div class={`tile hue-${hueIndex(app.repo)}`}>
+        <AppIcon app={app} />
+      </div>
+      <div class="card-body">
+        <CardTitle app={app} heading={heading} />
+        {app.description ? <p class="card-desc">{app.description}</p> : null}
+      </div>
+      <div class="card-foot">
+        <p class="card-meta address">{displayAddress(website)}</p>
+        <a class="button" href={website} rel="noreferrer" aria-label={`Open the ${app.name} website`}>
+          Open
+        </a>
+      </div>
+    </li>
+  );
+}
+
+function AppCard({ app, device, heading }: { app: App; device: Device; heading: CardHeading }) {
   const builds = latestBuilds(app);
   const newest = app.releases[0]!;
   const primary = primaryBuild(builds, device);
@@ -157,16 +250,13 @@ function AppCard({ app, device }: { app: App; device: Device }) {
         <AppIcon app={app} />
       </div>
       <div class="card-body">
-        <h2>
-          <a class="card-link" href={appPath(app)}>
-            {app.name}
-          </a>
-        </h2>
+        <CardTitle app={app} heading={heading} />
         {app.description ? <p class="card-desc">{app.description}</p> : null}
         <ul class="badges">
           {builds.map((build) => (
             <li>{PLATFORM_LABEL[build.platform]}</li>
           ))}
+          {app.homepageUrl ? <li>Website</li> : null}
         </ul>
       </div>
       <div class="card-foot">
@@ -218,52 +308,66 @@ export function AppPage(props: { app: App; device: Device; nonce: string }) {
                   {app.isPrivate ? "Private repo on GitHub" : "Source on GitHub"}
                 </a>
               </li>
-              {app.homepageUrl ? (
-                <li>
-                  <a href={app.homepageUrl} rel="noreferrer">
-                    Website
-                  </a>
-                </li>
-              ) : null}
               {app.isArchived ? <li>Archived</li> : null}
             </ul>
           </div>
         </header>
 
-        <section aria-labelledby="latest">
-          <h2 id="latest">Latest builds</h2>
-          <ul class="builds">
-            {builds.map((build) => (
-              <BuildRow build={build} device={device} highlighted={fits.includes(build.platform)} />
-            ))}
-          </ul>
-        </section>
+        {builds.length > 0 ? (
+          <section aria-labelledby="latest">
+            <h2 id="latest">Latest builds</h2>
+            <ul class="builds">
+              {builds.map((build) => (
+                <BuildRow build={build} device={device} highlighted={fits.includes(build.platform)} />
+              ))}
+            </ul>
+          </section>
+        ) : null}
 
-        <section aria-labelledby="history">
-          <h2 id="history">Version history</h2>
-          <div class="history">
-            {app.releases.map((release, index) => (
-              <details class="release" open={index === 0}>
-                <summary>
-                  <span class="release-tag">{release.tag}</span>
-                  <time datetime={release.publishedAt}>{formatDate(release.publishedAt)}</time>
-                  {release.prerelease ? <span class="flag">Pre-release</span> : null}
-                </summary>
-                <ul class="files">
-                  {release.assets.map((asset) => (
-                    <li>
-                      <a href={downloadPath(asset)}>{asset.name}</a>
-                      <span class="file-size">{formatBytes(asset.size)}</span>
-                    </li>
-                  ))}
-                </ul>
-                {release.notesHtml ? (
-                  <div class="notes" dangerouslySetInnerHTML={{ __html: release.notesHtml }} />
-                ) : null}
-              </details>
-            ))}
-          </div>
-        </section>
+        {app.homepageUrl ? (
+          <section aria-labelledby="website">
+            <h2 id="website">Website</h2>
+            <p class="site">
+              <span class="file-name">{displayAddress(app.homepageUrl)}</span>
+              <a
+                class={builds.length > 0 ? "button quiet" : "button"}
+                href={app.homepageUrl}
+                rel="noreferrer"
+                aria-label={`Open the ${app.name} website`}
+              >
+                Open
+              </a>
+            </p>
+          </section>
+        ) : null}
+
+        {app.releases.length > 0 ? (
+          <section aria-labelledby="history">
+            <h2 id="history">Version history</h2>
+            <div class="history">
+              {app.releases.map((release, index) => (
+                <details class="release" open={index === 0}>
+                  <summary>
+                    <span class="release-tag">{release.tag}</span>
+                    <time datetime={release.publishedAt}>{formatDate(release.publishedAt)}</time>
+                    {release.prerelease ? <span class="flag">Pre-release</span> : null}
+                  </summary>
+                  <ul class="files">
+                    {release.assets.map((asset) => (
+                      <li>
+                        <a href={downloadPath(asset)}>{asset.name}</a>
+                        <span class="file-size">{formatBytes(asset.size)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  {release.notesHtml ? (
+                    <div class="notes" dangerouslySetInnerHTML={{ __html: release.notesHtml }} />
+                  ) : null}
+                </details>
+              ))}
+            </div>
+          </section>
+        ) : null}
       </main>
     </Layout>
   );
@@ -334,6 +438,168 @@ export function MessagePage(props: {
             </button>
           </form>
         ) : null}
+      </main>
+    </Layout>
+  );
+}
+
+/** How the store treats a repo right now, in a few words. */
+function listingStatus(catalog: Catalog, repo: RepoSummary, hiddenByOwner: boolean): string {
+  if (repo.hiddenBySetup) return "Hidden by its GitHub topic or the config file";
+  if (hiddenByOwner) return "Hidden";
+  const app = findApp(catalog, repo.name);
+  if (!app) return "Not listed: no builds and no website";
+  return hasBuilds(app) ? "Listed as an app" : "Listed as a website";
+}
+
+function SettingRow(props: {
+  catalog: Catalog;
+  repo: RepoSummary;
+  settings: Settings;
+  /** What was typed, when it could not be saved. */
+  typed?: string;
+  id: string;
+}) {
+  const { repo, id } = props;
+  const setting = settingFor(props.settings, repo.name);
+  const address = props.typed ?? (typeof setting.website === "string" ? setting.website : "");
+  return (
+    <li class="setting" role="group" aria-labelledby={`${id}-name`}>
+      <div class="setting-what">
+        <p class="setting-name" id={`${id}-name`}>
+          {repo.name}
+        </p>
+        <p>
+          {listingStatus(props.catalog, repo, setting.hidden === true)}
+          {repo.isPrivate ? ", private repo" : null}
+        </p>
+      </div>
+      <div class="setting-site">
+        <label for={`${id}-site`}>Website address</label>
+        <input
+          id={`${id}-site`}
+          type="text"
+          inputmode="url"
+          name={fieldName("site", repo.name)}
+          value={address}
+          autocapitalize="off"
+          autocomplete="off"
+          spellcheck={false}
+          aria-describedby={`${id}-hint`}
+          aria-invalid={props.typed === undefined ? undefined : "true"}
+        />
+        <p class="hint" id={`${id}-hint`}>
+          {repo.website
+            ? `Leave empty to use the link on GitHub, ${displayAddress(repo.website)}.`
+            : "GitHub has no link for this repo."}
+        </p>
+      </div>
+      <div class="setting-checks">
+        <label>
+          <input type="checkbox" name={fieldName("nosite", repo.name)} checked={setting.website === null} />
+          No website
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            name={fieldName("hide", repo.name)}
+            checked={setting.hidden === true || repo.hiddenBySetup}
+            disabled={repo.hiddenBySetup}
+          />
+          Hide
+        </label>
+      </div>
+    </li>
+  );
+}
+
+export function SettingsPage(props: {
+  catalog: Catalog;
+  settings: Settings;
+  nonce: string;
+  /** "yes" after a save; "later" when GitHub could not be read afterwards. */
+  saved?: "yes" | "later" | null;
+  invalid?: InvalidAddress[];
+}) {
+  const { catalog, settings } = props;
+  const invalid = props.invalid ?? [];
+  const typed = new Map(invalid.map((entry) => [entry.repo, entry.typed]));
+  const ids = new Map(catalog.repos.map((repo, index) => [repo.name, `repo-${index}`]));
+  const row = (repo: RepoSummary) => (
+    <SettingRow
+      catalog={catalog}
+      repo={repo}
+      settings={settings}
+      typed={typed.get(repo.name)}
+      id={ids.get(repo.name)!}
+    />
+  );
+
+  // Listed repos come first, in the order of the home page, then the ones a
+  // choice was made for. The rest wait behind a fold.
+  const byName = new Map(catalog.repos.map((repo) => [repo.name, repo]));
+  const listed = catalog.apps.flatMap((app) => byName.get(app.repo) ?? []);
+  const shown = new Set(listed.map((repo) => repo.name));
+  const changed = catalog.repos.filter(
+    (repo) =>
+      !shown.has(repo.name) &&
+      (Object.keys(settingFor(settings, repo.name)).length > 0 || typed.has(repo.name)),
+  );
+  for (const repo of changed) shown.add(repo.name);
+  const rest = catalog.repos.filter((repo) => !shown.has(repo.name));
+
+  return (
+    <Layout title={`Settings – ${config.title}`} nonce={props.nonce}>
+      <nav class="back">
+        <a href="/">All apps</a>
+      </nav>
+      <main class="settings">
+        <header class="settings-head">
+          <h1>Settings</h1>
+          <p class="lede">
+            Choose what the store lists and which website each project opens. Your choices are kept in
+            the store's own storage, not in its code.
+          </p>
+        </header>
+
+        {invalid.length > 0 ? (
+          <section class="notice" aria-labelledby="notice-title">
+            <h2 id="notice-title">Not saved</h2>
+            <p>
+              {invalid.length === 1 ? "This is not a web address: " : "These are not web addresses: "}
+              {invalid.map((entry) => `${entry.typed} (${entry.repo})`).join(", ")}.
+            </p>
+          </section>
+        ) : null}
+        {props.saved && invalid.length === 0 ? (
+          <p class="saved" role="status">
+            {props.saved === "yes"
+              ? "Saved. The list is up to date."
+              : "Saved. GitHub could not be read just now, so the list changes at the next check that works."}
+          </p>
+        ) : null}
+
+        <form method="post" action="/settings">
+          {listed.length + changed.length > 0 ? (
+            <ul class="setting-list">{[...listed, ...changed].map(row)}</ul>
+          ) : null}
+          <p class="settings-save">
+            <button class="button" type="submit">
+              Save
+            </button>
+          </p>
+          {rest.length > 0 ? (
+            <details class="setting-more" open={listed.length + changed.length === 0}>
+              <summary>Repos that are not listed ({rest.length})</summary>
+              <ul class="setting-list">{rest.map(row)}</ul>
+              <p class="settings-save">
+                <button class="button" type="submit">
+                  Save
+                </button>
+              </p>
+            </details>
+          ) : null}
+        </form>
       </main>
     </Layout>
   );

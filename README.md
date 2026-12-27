@@ -8,6 +8,13 @@ Any repo you own that has a release with a file attached shows up by itself,
 private repos included. So does a repo with a website link in its About box.
 You upload nothing here.
 
+https://github.com/user-attachments/assets/34073cb5-1e7c-40b5-9b79-f605ed22bc6d
+
+The store filled with made-up apps: the home page, what a visitor without the
+sign-in sees, one app's page on a Mac and on an Android phone, a browser
+extension, an older version with its release notes, and a new release
+arriving by itself. The video has no sound.
+
 ## What you get
 
 - One page listing every repo of yours that publishes builds, newest first.
